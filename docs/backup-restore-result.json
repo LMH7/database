@@ -1,0 +1,47 @@
+{
+  "source_database": "zhaoxing",
+  "isolated_restore_database": "zhaoxing_restore",
+  "counts": {
+    "household": {
+      "source": 1019,
+      "restored": 1019
+    },
+    "person": {
+      "source": 5037,
+      "restored": 5037
+    },
+    "business": {
+      "source": 10001,
+      "restored": 10001
+    },
+    "attachment": {
+      "source": 7,
+      "restored": 7
+    },
+    "certificate": {
+      "source": 0,
+      "restored": 0
+    },
+    "cashentry": {
+      "source": 1,
+      "restored": 1
+    },
+    "receipt": {
+      "source": 1,
+      "restored": 1
+    },
+    "task": {
+      "source": 21,
+      "restored": 21
+    }
+  },
+  "population_view_equal": true,
+  "full_row_digest_equal": [
+    "person",
+    "household",
+    "cashentry",
+    "attachment"
+  ],
+  "attachment_files_verified": 7,
+  "all_checks_passed": true
+}

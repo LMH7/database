@@ -1,0 +1,28 @@
+{
+  "test_count": 28,
+  "elapsed_seconds": 8.139,
+  "result": "passed",
+  "database": "PostgreSQL 17.12 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "django": "5.2.20",
+  "command": "python manage.py test village --noinput --verbosity 1",
+  "checks": [
+    "all module list/detail/create pages",
+    "first-login password",
+    "role parity and account restrictions",
+    "CSRF",
+    "database identity and household constraints",
+    "database immutable audit and history protection",
+    "transaction rollback",
+    "idempotency",
+    "population-change pending review",
+    "optimistic concurrency",
+    "history restore and whole-household recovery",
+    "Excel partial success and repeat import",
+    "insurance unmatched lists",
+    "receipt and ledger atomicity",
+    "hazard evidence and closure",
+    "certificate snapshots",
+    "local assets only",
+    "age partition consistency"
+  ]
+}

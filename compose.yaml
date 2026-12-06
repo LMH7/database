@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: zhaoxing
+      POSTGRES_USER: zhaoxing
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请先设置.env中的DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zhaoxing -d zhaoxing"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks: [village]
+  web:
+    build: .
+    image: zhaoxing-village:1.0
+    ports:
+      - "${HOST_BIND:-127.0.0.1}:8000:8000"
+    environment:
+      DB_ENGINE: postgresql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: zhaoxing
+      DB_USER: zhaoxing
+      DB_PASSWORD: ${DB_PASSWORD}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DEMO_MODE: ${DEMO_MODE:-1}
+      DATA_DIR: /app/data
+    volumes: [appdata:/app/data]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [village]
+networks:
+  village: {}
+volumes:
+  pgdata:
+  appdata:

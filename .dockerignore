@@ -1,0 +1,11 @@
+.git
+.venv
+data
+media
+backups
+node_modules
+.env
+__pycache__
+test-results
+staticfiles
+offline

@@ -1,0 +1,39 @@
+{
+  "image": "zhaoxing-village:1.0",
+  "deployment": "Docker Compose on a new database and persistent volumes",
+  "host_http": "127.0.0.1:8001",
+  "login_status": 200,
+  "first_login_password_enforced": true,
+  "local_resources": {
+    "/health/": {
+      "status": 200,
+      "bytes": 16
+    },
+    "/static/app.css": {
+      "status": 200,
+      "bytes": 16124
+    },
+    "/static/scene.js": {
+      "status": 200,
+      "bytes": 5399
+    },
+    "/static/vendor/three.module.min.js": {
+      "status": 200,
+      "bytes": 355035
+    },
+    "/static/terrain.json": {
+      "status": 200,
+      "bytes": 25700
+    }
+  },
+  "container_backup": {
+    "households": 18,
+    "people": 36,
+    "attachment_records": 7,
+    "backup_engine": "postgresql",
+    "backup_files_checked": 8
+  },
+  "database_host_port_published": false,
+  "network": "private bridge; application resources served locally",
+  "result": "passed"
+}

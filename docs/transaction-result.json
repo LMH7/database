@@ -1,0 +1,16 @@
+{
+  "before": [
+    1018,
+    5036
+  ],
+  "after_injected_failure": [
+    1018,
+    5036
+  ],
+  "after_success": [
+    1019,
+    5037
+  ],
+  "head_in_same_household": true,
+  "rollback_verified": true
+}

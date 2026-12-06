@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+data/
+media/
+backups/
+staticfiles/
+test-results/
+node_modules/
+offline/
+*.log
+.DS_Store
