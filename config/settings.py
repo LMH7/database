@@ -1,6 +1,5 @@
 import os
 from pathlib import Path
-from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 env_file = BASE_DIR / '.env'
@@ -9,7 +8,10 @@ if env_file.exists():
         line=line.strip()
         if line and not line.startswith('#') and '=' in line:
             key,value=line.split('=',1)
-            os.environ.setdefault(key.strip(),value.strip())
+            val=value.strip()
+            if len(val)>=2 and val[0]==val[-1] and val[0] in ('"',"'"):
+                val=val[1:-1]
+            os.environ.setdefault(key.strip(),val)
 DATA_DIR = Path(os.getenv('DATA_DIR', BASE_DIR / 'data'))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 # Keep generated deployment secrets on this machine, outside version control.
@@ -21,7 +23,7 @@ if not secret_file.exists():
             f.write(get_random_secret_key())
     except FileExistsError:
         pass
-SECRET_KEY = os.getenv('SECRET_KEY') or secret_file.read_text(encoding='utf-8')
+SECRET_KEY = os.getenv('SECRET_KEY') or secret_file.read_text(encoding='utf-8').strip()
 DEBUG = os.getenv('DEBUG', '0') == '1'
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver').split(',')
 CSRF_TRUSTED_ORIGINS = [s for s in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if s]

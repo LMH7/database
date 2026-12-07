@@ -1,0 +1,48 @@
+{
+  "schema_rebuilt_in_empty_database": true,
+  "schema_database": "zhaoxing_revision_ui",
+  "restored_database": "zhaoxing_revision_restore",
+  "key_table_counts": {
+    "village_person": {
+      "source": 38,
+      "restored": 38
+    },
+    "village_household": {
+      "source": 19,
+      "restored": 19
+    },
+    "village_partyprofile": {
+      "source": 5,
+      "restored": 5
+    },
+    "village_welfarecase": {
+      "source": 6,
+      "restored": 6
+    },
+    "village_insurance": {
+      "source": 38,
+      "restored": 38
+    },
+    "village_certificate": {
+      "source": 1,
+      "restored": 1
+    },
+    "village_attachment": {
+      "source": 7,
+      "restored": 7
+    },
+    "village_receipt": {
+      "source": 1,
+      "restored": 1
+    },
+    "village_cashentry": {
+      "source": 1,
+      "restored": 1
+    }
+  },
+  "backup_files_verified": 29,
+  "restored_attachments_hashes_verified": 28,
+  "live_database_replaced": false,
+  "independent_physical_device_configured": false,
+  "result": "passed"
+}

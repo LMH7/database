@@ -8,6 +8,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 from .validators import identity, phone, bank_account
+from .choices import (RELATIONS, POLITICAL, EDUCATION, MARITAL, DISABILITY_TYPES,
+                      DISABILITY_LEVELS, ETHNICITIES, PARTY_POLITICAL)
 
 PROTECT = models.PROTECT
 DRUMS = [(v, v+'鼓楼片区') for v in '仁义礼智信']
@@ -17,7 +19,7 @@ class User(AbstractUser):
     role = models.CharField('角色', max_length=12, choices=[('super','超级管理员'),('admin','管理员')], default='admin')
     display_name = models.CharField('姓名', max_length=50)
     position = models.CharField('职务', max_length=80, blank=True)
-    must_change_password = models.BooleanField(default=True)
+    must_change_password = models.BooleanField('首次登录须改密', default=True)
     def __str__(self): return self.display_name or self.username
 
 class ActiveManager(models.Manager):
@@ -36,6 +38,13 @@ class Record(models.Model):
         ordering = ['-id']
     def delete(self, *args, **kwargs):
         raise ValidationError('关键记录禁止物理删除，请使用作废操作。')
+    @property
+    def person_status(self):
+        return self.person.get_status_display() if hasattr(self,'person') else '—'
+    @property
+    def pending_note(self):
+        module={'partyprofile':'party','welfarecase':'welfare','insurance':'insurance'}.get(self._meta.model_name)
+        return '人员变动待核验' if module and PendingReview.objects.filter(person=self.person,module=module,resolved=False).exists() else '—'
     def __str__(self):
         for name in ['name','code','summary','description','content','label']:
             value=getattr(self,name,None)
@@ -43,7 +52,8 @@ class Record(models.Model):
         if hasattr(self,'person_id'):return str(self.person)
         if hasattr(self,'profile_id'):return str(self.profile)
         if hasattr(self,'site_id'):return f'{self.site} · {self.date}'
-        return f'{self._meta.verbose_name} #{self.pk}'
+        from .display import model_label
+        return f'{model_label(self._meta.model_name)} #{self.pk}'
 
 class Hamlet(Record):
     name = models.CharField('自然寨', max_length=60, unique=True)
@@ -95,15 +105,16 @@ class Person(Record):
     sex = models.CharField('性别', max_length=1, choices=[('M','男'),('F','女')])
     identity = models.CharField('身份证号', max_length=18, unique=True, validators=[identity])
     birth_date = models.DateField('出生日期')
-    ethnicity = models.CharField('民族', max_length=30, default='侗族')
+    ethnicity = models.CharField('民族', max_length=30, choices=ETHNICITIES, default='侗族')
     household = models.ForeignKey(Household, verbose_name='所属户', on_delete=PROTECT, related_name='members')
-    relation = models.CharField('与户主关系', max_length=30, default='其他')
-    political = models.CharField('政治面貌', max_length=30, default='群众')
-    education = models.CharField('文化程度', max_length=30, blank=True)
-    marital = models.CharField('婚姻状况', max_length=30, blank=True)
+    relation = models.CharField('与户主关系', max_length=30, choices=RELATIONS, default='其他')
+    political = models.CharField('政治面貌', max_length=30, choices=POLITICAL, blank=True, default='群众')
+    education = models.CharField('文化程度', max_length=30, choices=EDUCATION, blank=True)
+    marital = models.CharField('婚姻状况', max_length=30, choices=MARITAL, blank=True)
     health = models.CharField('健康状况', max_length=30, default='健康', choices=[('健康','健康'),('一般','一般'),('残疾','残疾'),('其他','其他')])
-    disability_type = models.CharField('残疾类别', max_length=40, blank=True)
-    disability_level = models.CharField('残疾等级', max_length=20, blank=True)
+    disability_type = models.CharField('残疾类别', max_length=40, choices=DISABILITY_TYPES, blank=True)
+    disability_level = models.CharField('残疾等级', max_length=20, choices=DISABILITY_LEVELS, blank=True)
+    data_review_notes = models.TextField('历史字段待核实说明', blank=True, editable=False)
     tags = models.ManyToManyField(Tag, verbose_name='民生标签', blank=True)
     phone = models.CharField('手机号', max_length=11, blank=True, validators=[phone])
     registered_address = models.CharField('个人户籍地址补充', max_length=250, blank=True)
@@ -116,16 +127,27 @@ class Person(Record):
         indexes = [models.Index(fields=['household','name'], name='person_house_name'), models.Index(fields=['status','birth_date'], name='person_status_birth')]
         constraints = [models.CheckConstraint(condition=Q(sex__in=['M','F']), name='person_valid_sex'),
                        models.CheckConstraint(condition=Q(status__in=['normal','death','out','missing']), name='person_valid_status')]
+        constraints += [models.CheckConstraint(condition=Q(**{field+'__in': [v for v,_ in values]+([''] if blank else [])}), name='person_choice_'+field)
+                        for field,values,blank in [('relation',RELATIONS,False),('political',POLITICAL,True),('education',EDUCATION,True),('marital',MARITAL,True),('disability_type',DISABILITY_TYPES,True),('disability_level',DISABILITY_LEVELS,True),('ethnicity',ETHNICITIES,False)]]
     def clean(self):
         if self.identity and len(self.identity)==18 and self.birth_date:
             if self.identity[6:14] != self.birth_date.strftime('%Y%m%d'):
                 raise ValidationError({'birth_date':'出生日期与身份证不一致。'})
         if self.health=='残疾' and not (self.disability_type and self.disability_level):
             raise ValidationError('残疾人员须填写残疾类别和等级。')
+        if self.disability_type and self.disability_level:self.data_review_notes=''
         if self.status in ['death','out'] and not self.change_reason:
             raise ValidationError({'change_reason':'注销须说明变动原因。'})
         if self.pk and self.status!='normal' and Household.objects.filter(head_id=self.pk).exists():
             raise ValidationError('请先为该户更换户主，再登记户主注销或失联。')
+        if self.household_id:
+            head_id=self.household.head_id
+            if head_id == self.pk and self.relation != '户主':
+                raise ValidationError({'relation':'当前人员是本户户主；更换户主请到家庭户档案操作。'})
+            if self.relation == '户主' and head_id and head_id != self.pk:
+                raise ValidationError({'relation':'本户已有户主；更换户主请到家庭户档案操作。'})
+        if self.pk and Household.objects.filter(head_id=self.pk).exclude(pk=self.household_id).exists():
+            raise ValidationError('请先在原户更换户主，再迁移该人员。')
     @property
     def age(self):
         d=timezone.localdate(); b=self.birth_date
@@ -154,16 +176,19 @@ class PendingReview(Record):
 
 class PartyProfile(Record):
     person = models.OneToOneField(Person, verbose_name='党员', on_delete=PROTECT)
-    joined = models.DateField('入党日期')
+    joined = models.DateField('入党日期', null=True, blank=True)
     confirmed = models.DateField('转正日期', null=True, blank=True)
-    branch = models.ForeignKey(Branch, verbose_name='所属支部', on_delete=PROTECT)
-    title = models.CharField('党内职务', max_length=30, default='普通党员')
+    branch = models.ForeignKey(Branch, verbose_name='所属支部', on_delete=PROTECT, null=True, blank=True)
+    title = models.CharField('党内职务', max_length=30, choices=[(x,x) for x in ['书记','副书记','委员','普通党员','其他']], default='普通党员')
     category = models.CharField('党员类别', max_length=12, choices=[('正式','正式'),('预备','预备')], default='正式')
     work_status = models.CharField('工作状态', max_length=20, choices=[('在村','在村'),('外出务工','外出务工'),('流动党员','流动党员')], default='在村')
     skills = models.CharField('特长和服务意向', max_length=250, blank=True)
     @property
     def party_age(self):
+        if not self.joined:return '待补充'
         d=timezone.localdate(); return max(0,d.year-self.joined.year-((d.month,d.day)<(self.joined.month,self.joined.day)))
+    @property
+    def completeness(self):return '完整' if self.joined and self.branch_id else '待补充入党日期或支部'
     def clean(self):
         if self.confirmed and self.joined and self.confirmed<self.joined: raise ValidationError('转正日期不得早于入党日期。')
     def __str__(self): return str(self.person)
@@ -171,8 +196,10 @@ class PartyProfile(Record):
 class PartyAssignment(Record):
     profile = models.ForeignKey(PartyProfile, verbose_name='党员', on_delete=PROTECT, related_name='assignments')
     grid = models.ForeignKey(Grid, verbose_name='服务网格', on_delete=PROTECT)
-    role = models.CharField('网格身份', max_length=40, default='联户党员')
+    role = models.CharField('网格身份', max_length=40, choices=[(x,x) for x in ['网格员','网格党小组组长','联户党员','其他']], default='联户党员')
     coverage = models.CharField('联户范围', max_length=250, blank=True)
+    class Meta(Record.Meta):
+        constraints=[models.UniqueConstraint(fields=['profile','grid'],condition=Q(deleted_at__isnull=True),name='one_active_party_grid')]
 
 class Pledge(Record):
     profile = models.ForeignKey(PartyProfile, verbose_name='党员', on_delete=PROTECT)
@@ -385,7 +412,7 @@ class Attachment(Record):
     caption = models.CharField('说明', max_length=250, blank=True)
     original_name = models.CharField('文件名', max_length=250)
     file = models.FileField('文件', upload_to='attachments/%Y/%m/')
-    mime = models.CharField(max_length=100)
+    mime = models.CharField('文件类型', max_length=100)
     uploader = models.ForeignKey(User, verbose_name='上传人', on_delete=PROTECT)
     class Meta(Record.Meta): indexes=[models.Index(fields=['model','object_id'],name='attachment_target'),models.Index(fields=['category','created_at'],name='attachment_category_date')]
 
@@ -413,16 +440,6 @@ class ImportBatch(Record):
     results = models.JSONField('处理结果', default=list)
     creator = models.ForeignKey(User, verbose_name='处理人', on_delete=PROTECT)
 
-class Building(Record):
-    code = models.CharField('房屋编号', max_length=40, unique=True)
-    name = models.CharField('建筑名称', max_length=80)
-    x = models.FloatField('示意平面X', default=0)
-    y = models.FloatField('示意平面Y', default=0)
-    height = models.FloatField('示意高度', default=8, validators=[MinValueValidator(1)])
-    households = models.ManyToManyField(Household, verbose_name='关联户', blank=True)
-    verified = models.BooleanField('位置已实地核验', default=False)
-    def __str__(self): return self.name
-
 class Project(Record):
     name = models.CharField('项目名称', max_length=120)
     category = models.CharField('类别', max_length=50)
@@ -433,6 +450,9 @@ class Project(Record):
     progress = models.PositiveIntegerField('进度百分比', default=0)
     people = models.ManyToManyField(Person, verbose_name='参与村民', blank=True)
     class Meta(Record.Meta): constraints=[models.CheckConstraint(condition=Q(progress__lte=100),name='project_progress')]
+    def clean(self):
+        if self.starts and self.ends and self.ends<self.starts:
+            raise ValidationError({'ends':'项目结束日期不能早于开始日期。'})
 
 class Business(Record):
     person = models.ForeignKey(Person, verbose_name='村民', on_delete=PROTECT)

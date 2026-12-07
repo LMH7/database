@@ -50,14 +50,13 @@ class Command(BaseCommand):
             if i%3==0:
                 h.head.tags.add(tags[0]);c=m.WelfareCase.objects.create(person=h.head,tag=tags[0],enrolled=today-timedelta(days=40),monthly_amount=650,cause='因病');audit(operator,'演示保障对象',c)
             if i%4==0:
+                h.head.political='中共党员';h.head.save()
                 party=m.PartyProfile.objects.create(person=h.head,joined=date(2004,7,1),confirmed=date(2005,7,1),branch=branches[i%5],skills='消防安全,政策宣传')
                 m.PartyAssignment.objects.create(profile=party,grid=grids[i],coverage=f'示例{i+1}至{i+3}号户')
                 m.Pledge.objects.create(profile=party,year=today.year,content='每月参加村寨消防巡查，协助重点人员走访。',date=today)
                 m.PartyDues.objects.create(profile=party,date=today,amount=20,period=f'{today:%Y-%m}')
             for p in [h.head,p]:
-                ins=m.Insurance.objects.create(person=p,year=today.year,status='insured' if i%3 else 'uninsured',amount=400 if i%3 else 0,payment_status='已缴' if i%3 else '未缴',paid_date=today if i%3 else None)
-            building=m.Building.objects.create(code=f'SY-{i+1:03}',name=f'示例房屋{i+1}',x=(i%6-2.5)*75,y=(i//6-1)*110,height=7+i%3*3)
-            building.households.add(h)
+                ins,_=m.Insurance.objects.update_or_create(person=p,year=today.year,defaults={'status':'insured' if i%3 else 'uninsured','amount':400 if i%3 else 0,'payment_status':'已缴' if i%3 else '未缴','paid_date':today if i%3 else None})
         asset=m.Asset.objects.create(code='ZC-001',name='示例集体经营房',category='房屋',location='示例鼓楼旁',value=180000,status='出租',responsible='演示村干部')
         m.Asset.objects.create(code='ZC-002',name='示例闲置设备',category='设备设施',location='村委仓库',value=12000,status='闲置',status_since=today-timedelta(days=220),responsible='演示村干部')
         res=m.Resource.objects.create(code='ZY-001',name='示例集体林地',category='林地',quantity=45,ownership='村集体',usage='集体经营')

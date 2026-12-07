@@ -1,7 +1,0 @@
-(()=>{const ground=document.getElementById('map-ground'),view=document.getElementById('village-map'),info=document.getElementById('map-info');let angle=0,flat=false,start=null;
-function transform(){ground.style.transform=`rotateX(${flat?0:48}deg) rotateZ(${angle}deg)`}transform();
-document.getElementById('toggle-map').onclick=()=>{flat=!flat;transform()};document.getElementById('reset-map').onclick=()=>{angle=0;flat=false;transform()};
-view.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;start=e.clientX;view.setPointerCapture(e.pointerId)});view.addEventListener('pointermove',e=>{if(start!==null){angle+=(e.clientX-start)/3;start=e.clientX;transform()}});view.addEventListener('pointerup',()=>start=null);
-function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
-fetch('/map/data/').then(r=>r.json()).then(data=>{data.buildings.forEach(b=>{const house=el('button',b.code,'map-house');house.title=b.name;house.style.left=(50+b.x/8)+'%';house.style.top=(50+b.y/8)+'%';house.style.setProperty('--height',(b.height*1.4)+'px');house.addEventListener('click',()=>{info.replaceChildren(el('span','房屋档案','eyebrow'),el('h2',b.name),el('p',b.verified?'位置标记为已核验':'演示位置 · 未经实地核验','muted'));if(!b.households.length)info.append(el('p','尚未绑定家庭户'));b.households.forEach(h=>{const a=el('a',`${h.code} · 户主 ${h.head} · ${h.people}人`,'household-link');a.href=h.url;info.append(a)})});ground.append(house)})}).catch(()=>info.append(el('p','数据加载失败，请刷新后重试。')));
-})();

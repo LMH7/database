@@ -17,8 +17,10 @@ def upload_attachment(form,obj,actor):
     prefix=upload.read(20);upload.seek(0)
     try:
         if ext in ['.jpg','.jpeg','.png','.webp']:
-            im=Image.open(upload);im.verify();upload.seek(0)
-            if Image.open(upload).width*Image.open(upload).height>40_000_000:raise ValidationError('图片像素过大。')
+            with Image.open(upload) as im:im.verify()
+            upload.seek(0)
+            with Image.open(upload) as im:
+                if im.width*im.height>40_000_000:raise ValidationError('图片像素过大。')
         elif ext=='.pdf' and not prefix.startswith(b'%PDF-'):raise ValidationError('PDF文件内容不正确。')
         elif ext=='.mp4' and prefix[4:8]!=b'ftyp':raise ValidationError('MP4文件内容不正确。')
         elif ext in ['.docx','.xlsx']:

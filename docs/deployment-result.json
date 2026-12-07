@@ -12,18 +12,6 @@
     "/static/app.css": {
       "status": 200,
       "bytes": 16124
-    },
-    "/static/scene.js": {
-      "status": 200,
-      "bytes": 5399
-    },
-    "/static/vendor/three.module.min.js": {
-      "status": 200,
-      "bytes": 355035
-    },
-    "/static/terrain.json": {
-      "status": 200,
-      "bytes": 25700
     }
   },
   "container_backup": {
@@ -35,5 +23,6 @@
   },
   "database_host_port_published": false,
   "network": "private bridge; application resources served locally",
-  "result": "passed"
+  "result": "passed",
+  "scope": "上一版本Docker部署历史记录；当前修订以revision-recovery-result.json及test-result.json为准"
 }

@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% block content %}
+<div class="page-heading"><div><h1>{{ title }}</h1><p>{{ obj }}</p></div><a class="button" href="{% url 'detail' module obj.pk %}">返回详情</a></div>
+<section class="panel danger-zone">
+{% if obj.deleted_at %}<h2>记录已删除 / 作废</h2><p>{{ obj.deleted_reason }}</p><form method="post" action="{% url 'mutate' module obj.pk 'restore' %}">{% csrf_token %}<button class="button primary">恢复记录</button></form>
+{% else %}<h2>确认删除 / 作废这条记录</h2><p>从有效台账中移除，原始数据与操作历史保留，可在“已删除 / 作废”列表恢复。</p>{% if module == 'households' %}<p>删除整户时，同户有效成员也会归档；关联保障、医保等历史不会丢失。</p>{% endif %}
+{% if module == 'people' and obj.household.head_id == obj.pk %}<p>当前人员为户主。删除本人前请先在家庭户档案更换户主；若需要整户归档，请从家庭户档案删除整户。</p>{% endif %}
+<form method="post" action="{% url 'mutate' module obj.pk 'delete' %}" data-confirm="确认删除 / 作废此记录？"><label>删除 / 作废原因<input name="reason" required maxlength="250" placeholder="例如重复登记、录入错误"></label>{% csrf_token %}<div class="form-actions"><button class="button danger">确认删除 / 作废</button><a class="button" href="{% url 'list' module %}">取消</a></div></form>{% endif %}</section>{% endblock %}

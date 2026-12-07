@@ -8,9 +8,8 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate,login,logout,update_session_auth_hash
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ValidationError, ObjectDoesNotExist
 from django.core.paginator import Paginator
 from django.db import transaction, IntegrityError
 from django.db.models import Q
@@ -22,20 +21,26 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from . import models as m
 from .registry import MODULES,READ_ONLY,MODEL_KEYS
-from .forms import model_form,NewHouseholdForm,UploadForm,ImportForm,IssueForm,AccountForm
+from .forms import model_form,NewHouseholdForm,UploadForm,ImportForm,IssueForm,AccountForm,ChinesePasswordChangeForm,BackupConfigForm
 from .services import (snapshot,audit,persist,create_household,soft_delete,restore_version,
-    transition_hazard,approve_verification,generate_tasks,reminders,Conflict)
-from .importing import import_people,compare_insurance,workbook_bytes,HEADERS
+    transition_hazard,approve_verification,generate_tasks,reminders,Conflict,visible_records)
+from .importing import import_people,compare_insurance,workbook_bytes,HEADERS,people_template
+from .display import history_changes,action_label,model_label
 from .analytics import dashboard_data,age_cutoff
 from .files import upload_attachment
 
-def errors(exc):return '；'.join(exc.messages) if isinstance(exc,ValidationError) else '数据冲突，请刷新后核对唯一编号和关联记录。'
+def errors(exc):
+    if isinstance(exc,ValidationError):return '；'.join(exc.messages)
+    if isinstance(exc,ObjectDoesNotExist):return '记录不存在或已被删除，请刷新页面后核对。'
+    return '数据冲突，请刷新后核对唯一编号和关联记录。'
 def cfg(key):
     if key not in MODULES:raise Http404
     return MODULES[key]
 
 def get_module_label(obj,field):
     if field=='population': return obj.population
+    if field=='model':return model_label(obj.model)
+    if field=='mime':return {'image/jpeg':'JPEG图片','image/png':'PNG图片','image/webp':'WebP图片','application/pdf':'PDF文档','video/mp4':'视频'}.get(obj.mime,'办公文档')
     display=getattr(obj,'get_'+field+'_display',None)
     value=display() if display else getattr(obj,field,'')
     if callable(value):value=value()
@@ -47,7 +52,7 @@ def get_module_label(obj,field):
     return str(value)
 
 def field_title(model,name):
-    aliases={'population':'有效家庭人口','age':'年龄','party_age':'党龄','paid':'已收金额','display_tags':'民生身份'}
+    aliases={'population':'有效家庭人口','age':'年龄','party_age':'党龄','paid':'已收金额','display_tags':'民生身份','completeness':'资料完整性','person_status':'人员状态','pending_note':'关联核验'}
     if name in aliases:return aliases[name]
     try:return str(model._meta.get_field(name).verbose_name)
     except Exception:return name
@@ -72,18 +77,19 @@ def logout_view(request):
     audit(request.user,'退出');logout(request);return redirect('/login/')
 
 def password_view(request):
-    form=PasswordChangeForm(request.user,request.POST or None)
+    form=ChinesePasswordChangeForm(request.user,request.POST or None)
     if request.method=='POST' and form.is_valid():
         user=form.save();user.must_change_password=False;user.save(update_fields=['must_change_password'])
         update_session_auth_hash(request,user);audit(user,'修改本人密码');messages.success(request,'密码已更新。');return redirect('/')
     return render(request,'form.html',{'form':form,'title':'首次登录请修改密码' if request.user.must_change_password else '修改本人密码','subtitle':'密码至少10位，请使用自己的办公密码。'})
 
 def dashboard(request):
-    data=dashboard_data();data.update(title='村务工作台',reminders=reminders(),tasks=m.Task.objects.filter(completed=False).order_by('deadline')[:8],today=timezone.localdate())
+    from .backup import backup_status
+    data=dashboard_data();data.update(title='村务工作台',reminders=reminders(),tasks=visible_records(m.Task).filter(completed=False).order_by('deadline')[:8],today=timezone.localdate(),backup=backup_status())
     return render(request,'dashboard.html',data)
 
 def filtered(request,key):
-    config=cfg(key);qs=config.model.all_objects.all() if request.GET.get('trash')=='1' else config.model.objects.all()
+    config=cfg(key);qs=config.model.all_objects.all() if request.GET.get('trash')=='1' else visible_records(config.model)
     if request.GET.get('trash')=='1':qs=qs.filter(deleted_at__isnull=False)
     query=request.GET.get('q','').strip()
     if query and config.search:
@@ -142,7 +148,8 @@ def record_form(request,key,pk=None):
             previous=m.Submission.objects.filter(key=submitted,actor=request.user,scope=f'{key}:{pk or "new"}').first()
             if previous:return redirect('detail',key=key,pk=previous.object_id)
         except ValueError:pass
-    form=model_form(key,request.POST or None,instance=obj)
+    initial={k:v for k,v in request.GET.items() if k in ['household','site','profile','case','due','insurance']} if not obj and request.method=='GET' else None
+    form=model_form(key,request.POST or None,instance=obj,initial=initial)
     if request.method=='POST' and form.is_valid():
         try:
             token=uuid.UUID(request.POST.get('token',''))
@@ -172,7 +179,7 @@ def new_household(request):
     if request.method=='POST' and form.is_valid():
         try:
             d=form.cleaned_data
-            obj=create_household({k:d[k] for k in ['grid','group','drum','address','contact']},{k:d[k] for k in ['name','sex','identity','birth_date']},request.user,uuid.UUID(request.POST.get('token','')))
+            obj=create_household({k:d[k] for k in ['grid','group','drum','address','contact']},{k:d[k] for k in ['name','sex','identity','birth_date','political']},request.user,uuid.UUID(request.POST.get('token','')))
             messages.success(request,'家庭与户主已在同一事务中登记。');return redirect('detail',key='households',pk=obj.pk)
         except (ValidationError,IntegrityError,ValueError) as e:form.add_error(None,errors(e))
     return render(request,'form.html',{'form':form,'title':'新增一户村民','token':request.POST.get('token') or uuid.uuid4(),'subtitle':'一次登记家庭和户主，生成唯一户编号；其他成员可在户档案中继续添加。'})
@@ -183,6 +190,7 @@ def related_sections(obj):
         objects=list(qs[:30]);sections.append({'title':title,'key':key,'rows':objects})
     if isinstance(obj,m.Household):add('家庭成员','people',m.Person.objects.filter(household=obj))
     if isinstance(obj,m.Person):
+        add('党员档案','party',m.PartyProfile.objects.filter(person=obj))
         add('同户成员','people',m.Person.objects.filter(household=obj.household))
         add('保障台账','welfare',m.WelfareCase.objects.filter(person=obj))
         add('医保年度记录','insurance',m.Insurance.objects.filter(person=obj))
@@ -213,16 +221,19 @@ def detail(request,key,pk):
     history=m.Audit.objects.filter(model=config.model._meta.model_name,object_id=pk).select_related('actor')[:50]
     previews=[]
     for log in history:
-        changes=[]
-        for name,v in log.after.items():
-            if log.before.get(name)!=v and name not in ['updated_at','version']:
-                changes.append(f'{name}: {log.before.get(name,"—")} → {v}')
-        previews.append({'log':log,'changes':'；'.join(changes)[:1000]})
+        log.action=action_label(log.action)
+        previews.append({'log':log,'changes':history_changes(config.model,log)})
     return render(request,'detail.html',{'title':config.title,'module':key,'obj':obj,'fields':fields,'related':related_sections(obj),
         'history':previews,'attachments':m.Attachment.objects.filter(model=obj._meta.model_name,object_id=obj.pk),
         'upload_form':UploadForm(),'can_edit':editable(key,obj),'can_restore_history':key not in ['receipts','cash','certificates','inspections','hazards','tasks','verifications'],
         'is_hazard':isinstance(obj,m.Hazard),'is_review':isinstance(obj,m.PendingReview),'is_verification':isinstance(obj,m.WelfareVerification),
-        'users':m.User.objects.filter(is_active=True),'checklist':obj.checklist if isinstance(obj,m.Inspection) else None})
+        'users':m.User.objects.filter(is_active=True),'checklist':[
+            {'item':v['item'],'result':{'yes':'正常','no':'异常','na':'不适用'}.get(v['result'],v['result'])} for v in obj.checklist
+        ] if isinstance(obj,m.Inspection) else None})
+
+def delete_record(request,key,pk):
+    config=cfg(key);obj=get_object_or_404(config.model.all_objects,pk=pk)
+    return render(request,'delete.html',{'title':'删除 / 作废'+config.title,'module':key,'obj':obj,'config':config})
 
 @require_POST
 def mutate(request,key,pk,action):
@@ -233,7 +244,7 @@ def mutate(request,key,pk,action):
         elif action=='version':restore_version(config.model,pk,request.user,int(request.POST['audit_id']))
         else:raise Http404
         messages.success(request,'操作完成，历史记录已保留。')
-    except (ValidationError,IntegrityError,ValueError,KeyError) as e:messages.error(request,errors(e))
+    except (ValidationError,IntegrityError,ValueError,KeyError,ObjectDoesNotExist) as e:messages.error(request,errors(e))
     return redirect('detail',key=key,pk=pk)
 
 @require_POST
@@ -242,13 +253,13 @@ def hazard_action(request,pk):
         deadline=date.fromisoformat(request.POST['deadline']) if request.POST.get('deadline') else None
         transition_hazard(pk,request.user,request.POST.get('action'),request.POST.get('notes',''),request.POST.get('responsible',''),deadline)
         messages.success(request,'隐患处理已记录。')
-    except (ValidationError,ValueError) as e:messages.error(request,errors(e))
+    except (ValidationError,ValueError,ObjectDoesNotExist) as e:messages.error(request,errors(e))
     return redirect('detail',key='hazards',pk=pk)
 
 @require_POST
 def verification_action(request,pk):
     try:approve_verification(pk,request.user,request.POST.get('action')=='approve');messages.success(request,'核验审核已保存。')
-    except ValidationError as e:messages.error(request,errors(e))
+    except (ValidationError,ObjectDoesNotExist) as e:messages.error(request,errors(e))
     return redirect('detail',key='verifications',pk=pk)
 
 @require_POST
@@ -280,7 +291,8 @@ def export(request,key):
         row=[value(obj,f) for f in columns]
         if extra:
             p=obj.person
-            row.extend([p.name,p.identity,p.phone,p.household.code,str(p.household.grid),p.bank_account])
+            if p:row.extend([p.name,p.identity,p.phone,p.household.code,str(p.household.grid),p.bank_account])
+            else:row.extend(['']*len(extra))
         rows.append(row)
     data=workbook_bytes([str(f.verbose_name) for f in columns]+extra,rows)
     audit(request.user,'导出全部字段',reason=f'{key} {qs.count()}条；包含完整授权字段')
@@ -296,8 +308,10 @@ def import_view(request):
     return render(request,'import.html',{'title':'Excel 导入与医保比对','form':form,'batches':m.ImportBatch.objects.all()[:12]})
 
 def import_template(request,kind):
+    if kind not in ['people','insurance']:raise Http404
     headers=HEADERS if kind=='people' else ['身份证号','姓名']
-    response=HttpResponse(workbook_bytes(headers,[]),content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');response['Content-Disposition']=f'attachment; filename="{kind}-template.xlsx"';return response
+    data=people_template() if kind=='people' else workbook_bytes(headers,[])
+    response=HttpResponse(data,content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');response['Content-Disposition']=f'attachment; filename="{kind}-template.xlsx"';return response
 
 def import_result(request,pk):
     batch=get_object_or_404(m.ImportBatch.objects,pk=pk);headers=list(dict.fromkeys(k for row in batch.results for k in row))
@@ -306,7 +320,7 @@ def import_result(request,pk):
         response=HttpResponse(workbook_bytes(headers,[[r.get(k,'') for k in headers] for r in batch.results]),content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');response['Content-Disposition']='attachment; filename="import-results.xlsx"';return response
     page=Paginator(batch.results,50).get_page(request.GET.get('page'))
     from collections import Counter
-    return render(request,'import_result.html',{'title':'处理结果 · '+batch.filename,'batch':batch,'headers':headers,'rows':[[r.get(k,'') for k in headers] for r in page], 'summary':dict(Counter(r.get('结果') for r in batch.results)),'page':page})
+    return render(request,'import_result.html',{'title':'处理结果 · '+batch.filename,'batch':batch,'headers':headers,'rows':[[r.get(k,'') for k in headers] for r in page], 'summary':dict(Counter(r.get('结果') for r in batch.results)),'page':page,'params':''})
 
 @require_POST
 def attachment_upload(request,key,pk):
@@ -323,6 +337,8 @@ def attachment_download(request,pk):
     if not Path(att.file.path).is_file():raise Http404('文件缺失，请核对备份')
     audit(request.user,'查看/下载附件',att)
     response=FileResponse(att.file.open('rb'),as_attachment=request.GET.get('download')=='1',filename=att.original_name,content_type=att.mime)
+    if request.GET.get('download')!='1' and att.mime=='application/pdf':
+        response['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'self'; frame-ancestors 'none'"
     response['X-Content-Type-Options']='nosniff';return response
 
 def issue(request):
@@ -337,7 +353,7 @@ def issue(request):
             body=[]
             for literal,field,spec,conv in string.Formatter().parse(template.body):
                 body.append(literal)
-                if field:
+                if field is not None:
                     if field not in variables or spec or conv:raise ValidationError('模板含不支持的变量，请先修改模板。')
                     body.append(variables[field])
             preview=''.join(body)
@@ -363,16 +379,16 @@ def organization(request):
     branches=[]
     for b in m.Branch.objects.all():
         grids=[]
-        for g in m.Grid.objects.filter(branch=b):grids.append({'grid':g,'assignments':m.PartyAssignment.objects.filter(grid=g).select_related('profile__person')})
-        branches.append({'branch':b,'grids':grids,'members':m.PartyProfile.objects.filter(branch=b).count()})
-    return render(request,'organization.html',{'title':'党组织与网格联户','branches':branches})
+        for g in m.Grid.objects.filter(branch=b):grids.append({'grid':g,'assignments':visible_records(m.PartyAssignment).filter(grid=g).select_related('profile__person')})
+        branches.append({'branch':b,'grids':grids,'members':visible_records(m.PartyProfile).filter(branch=b).count()})
+    return render(request,'organization.html',{'title':'党组织与网格联户','branches':branches,'pending_party':visible_records(m.PartyProfile).filter(branch__isnull=True)})
 
 def accounts(request):
     if request.user.role!='super':return HttpResponseForbidden('只有超级管理员可开通和维护账号。')
-    form=AccountForm(request.POST or None)
+    action=request.POST.get('action','create') if request.method=='POST' else None
+    form=AccountForm(request.POST if action=='create' else None)
     if request.method=='POST':
         try:
-            action=request.POST.get('action','create')
             if action=='create' and form.is_valid():
                 d=form.cleaned_data;validate_password(d['password']);u=m.User.objects.create_user(**d,role='admin',must_change_password=True);audit(request.user,'开通管理员',u);messages.success(request,'管理员已开通，首次登录须改密。');return redirect('/accounts/')
             elif action in ['reset','disable','enable']:
@@ -380,14 +396,20 @@ def accounts(request):
                 if action=='reset':
                     password=request.POST.get('new_password','');validate_password(password,u);u.set_password(password);u.must_change_password=True
                 else:u.is_active=action=='enable'
-                u.save();audit(request.user,'账号'+action,u,before);messages.success(request,'账号维护已记录。');return redirect('/accounts/')
+                u.save();audit(request.user,{'reset':'重置账号密码','disable':'停用账号','enable':'启用账号'}[action],u,before);messages.success(request,'账号维护已记录。');return redirect('/accounts/')
         except (ValidationError,IntegrityError) as e:messages.error(request,errors(e))
     return render(request,'accounts.html',{'title':'账号开通与维护','form':form,'users':m.User.objects.all()})
 
 def audit_list(request):
     qs=m.Audit.objects.select_related('actor').all();q=request.GET.get('q','')
-    if q:qs=qs.filter(Q(action__icontains=q)|Q(model__icontains=q)|Q(actor__display_name__icontains=q)|Q(reason__icontains=q))
-    return render(request,'audit.html',{'title':'操作日志','page':Paginator(qs,30).get_page(request.GET.get('page'))})
+    if q:
+        from .display import MODEL_LABELS
+        matches=[name for name,label in MODEL_LABELS.items() if q in label]
+        qs=qs.filter(Q(action__icontains=q)|Q(model__icontains=q)|Q(model__in=matches)|Q(actor__display_name__icontains=q)|Q(reason__icontains=q))
+    page=Paginator(qs,30).get_page(request.GET.get('page'))
+    for log in page:log.model=model_label(log.model);log.action=action_label(log.action)
+    params=request.GET.copy();params.pop('page',None)
+    return render(request,'audit.html',{'title':'操作日志','page':page,'params':params.urlencode()})
 
 @require_POST
 def refresh_tasks(request):
@@ -395,13 +417,45 @@ def refresh_tasks(request):
 
 def statistics(request):return render(request,'statistics.html',{'title':'村情与业务统计',**dashboard_data()})
 
-def map_view(request):return render(request,'map.html',{'title':'离线村落示意图'})
+def backup_center(request):
+    from .backup import backup_status,backup_files,configure_backup,create_backup,replicate_backup,verify_backup
+    status=backup_status();form=BackupConfigForm(initial={'mirror_path':status['mirror_path']})
+    if request.method=='POST':
+        try:
+            action=request.POST.get('action')
+            if action=='configure':
+                form=BackupConfigForm(request.POST)
+                if form.is_valid():
+                    configure_backup(form.cleaned_data['mirror_path'],request.user);messages.success(request,'副本目录已保存，请立即备份或复制最近备份，确认连接正常。');return redirect('/backups/')
+            elif action=='create':
+                path=create_backup(request.user);verify_backup(path)
+                status=backup_status();messages.success(request,'本地数据库与附件备份已生成，并通过内容校验。')
+                if not status['mirror_ok']:messages.warning(request,'本地备份有效，但独立设备副本尚未成功：'+status['mirror'].get('error','请检查配置。'))
+                return redirect('/backups/')
+            elif action=='replicate':
+                files=backup_files()
+                if not files:raise ValidationError('请先生成一份本地备份。')
+                result=replicate_backup(files[0],request.user)
+                if not result['ok']:raise ValidationError(result['error'])
+                messages.success(request,'最近备份已复制到副本目录，整包哈希与内部文件均校验通过。');return redirect('/backups/')
+            elif action=='verify':
+                files=backup_files()
+                if not files:raise ValidationError('尚无可校验的备份。')
+                manifest=verify_backup(files[0]);audit(request.user,'人工校验备份',reason=files[0].name)
+                messages.success(request,f'备份包校验通过，共{len(manifest["files"])}个数据库及附件文件。');return redirect('/backups/')
+            else:raise ValidationError('请选择有效的备份操作。')
+        except (ValidationError,OSError) as exc:
+            messages.error(request,errors(exc) if isinstance(exc,ValidationError) else '目录不可写或备份文件无法访问，请检查磁盘和服务账号权限。')
+    files=[{'name':p.name,'size_mb':round(p.stat().st_size/1024/1024,2),'at':datetime.fromtimestamp(p.stat().st_mtime)} for p in backup_files()[:30]]
+    return render(request,'backups.html',{'title':'数据备份与恢复','backup':backup_status(),'files':files,'form':form})
 
-def map_data(request):
-    buildings=[]
-    for b in m.Building.objects.all():
-        households=[{'code':h.code,'url':reverse('detail',kwargs={'key':'households','pk':h.pk}),'head':h.head.name if h.head else '待补','people':h.population} for h in b.households.filter(deleted_at__isnull=True).select_related('head')]
-        buildings.append({'id':b.pk,'name':b.name,'code':b.code,'x':b.x,'y':b.y,'height':b.height,'verified':b.verified,'households':households})
-    return JsonResponse({'buildings':buildings,'note':'离线示意场景，未经测绘核验的房屋不代表真实位置。'})
+def backup_download(request,name):
+    from django.conf import settings
+    import re
+    if not re.fullmatch(r'village-[0-9-]+\.zip',name):raise Http404
+    path=settings.BACKUP_ROOT/name
+    if not path.is_file():raise Http404
+    audit(request.user,'下载完整备份',reason=name)
+    return FileResponse(path.open('rb'),as_attachment=True,filename=name,content_type='application/zip')
 
 def health(request):return JsonResponse({'status':'ok'})

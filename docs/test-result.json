@@ -1,6 +1,6 @@
 {
-  "test_count": 28,
-  "elapsed_seconds": 8.139,
+  "test_count": 47,
+  "elapsed_seconds": 20.733,
   "result": "passed",
   "database": "PostgreSQL 17.12 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
   "django": "5.2.20",
@@ -23,6 +23,19 @@
     "hazard evidence and closure",
     "certificate snapshots",
     "local assets only",
-    "age partition consistency"
-  ]
+    "age partition consistency",
+    "固定类别表单与数据库约束",
+    "Excel模板下拉选项",
+    "文件内重复及跨户冲突",
+    "小写X规范化",
+    "数字身份证及公式拦截",
+    "导入后党员/保障/医保联动",
+    "政治面貌与党员类别双向同步",
+    "删除及恢复时有效关联列表同步",
+    "更换户主与历史恢复时关系同步",
+    "密码及操作历史中文显示",
+    "备份副本校验及设备断开",
+    "备份下载鉴权与留痕"
+  ],
+  "scope": "本次本地修订，未提交GitHub"
 }

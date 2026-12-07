@@ -27,7 +27,6 @@ services:
       DB_USER: zhaoxing
       DB_PASSWORD: ${DB_PASSWORD}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
-      DEMO_MODE: ${DEMO_MODE:-1}
       DATA_DIR: /app/data
     volumes: [appdata:/app/data]
     depends_on:

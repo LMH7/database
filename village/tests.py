@@ -47,11 +47,11 @@ class PlatformTests(TestCase):
                 obj=config.model.objects.first()
                 if obj:self.assertEqual(self.client.get(reverse('detail',args=[key,obj.pk])).status_code,200)
                 if key not in READ_ONLY:self.assertIn(self.client.get(reverse('new',args=[key])).status_code,[200,302])
-        for url in ['/','/statistics/','/map/','/map/data/','/organization/','/imports/','/certificates/issue/','/audit/']:
+        for url in ['/','/statistics/','/organization/','/imports/','/certificates/issue/','/audit/','/backups/']:
             self.assertEqual(self.client.get(url).status_code,200,url)
     def test_login_required_for_files_and_map(self):
         self.client.logout()
-        for url in ['/','/map/data/','/attachments/1/','/records/people/export/']:
+        for url in ['/','/backups/','/attachments/1/','/records/people/export/']:
             self.assertEqual(self.client.get(url).status_code,302)
     def test_csrf_required(self):
         client=Client(enforce_csrf_checks=True);client.force_login(self.user)
@@ -89,7 +89,8 @@ class PlatformTests(TestCase):
     def test_population_change_pending_without_welfare_exit(self):
         case=m.WelfareCase.objects.first();p=case.person
         # A head cannot be cancelled until another valid member takes over.
-        h=p.household;h.head=h.members.exclude(pk=p.pk).first();h.save()
+        h=p.household;hd=self.payload('households',h);hd['head']=h.members.exclude(pk=p.pk).first().pk
+        hf=model_form('households',hd,instance=h);self.assertTrue(hf.is_valid(),hf.errors);persist(hf,self.user,h.version);p.refresh_from_db()
         data=self.payload('people',p);data.update(status='death',change_reason='测试死亡核验',change_date=str(timezone.localdate()))
         form=model_form('people',data,instance=p);self.assertTrue(form.is_valid(),form.errors)
         persist(form,self.user,p.version);case.refresh_from_db();self.assertEqual(case.status,'active')

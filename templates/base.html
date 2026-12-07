@@ -1,10 +1,11 @@
 {% load static %}<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} · 肇兴村务</title><link rel="stylesheet" href="{% static 'app.css' %}"><script src="{% static 'app.js' %}" defer></script></head><body>
 <aside class="sidebar"><a class="brand" href="/"><span class="brand-mark">肇</span><span>肇兴村务<small>村务信息化管理平台</small></span></a><div class="workspace"><span class="status-dot"></span> 村委会办公区 · 局域网</div>
 <nav><a class="nav-home {% if request.path == '/' %}selected{% endif %}" href="/">◈ <span>村务工作台</span></a><a class="nav-home" href="/statistics/">▥ <span>统计与村情</span></a>
+<a class="nav-home" href="/imports/">⇧ <span>Excel 批量导入</span></a><a class="nav-home" href="/backups/">▣ <span>数据备份与恢复</span></a>
 {% for section,items in navigation.items %}<details class="nav-group" {% if config.section == section or forloop.first %}open{% endif %}><summary>{{ section }}</summary>{% for key,label in items %}<a href="{% url 'list' key %}" {% if module == key %}class="selected"{% endif %}>{{ label }}</a>{% endfor %}</details>{% endfor %}
-<a class="nav-home" href="/organization/">♧ <span>党组织与网格</span></a><a class="nav-home" href="/map/">⌂ <span>离线村落示意</span></a><a class="nav-home" href="/audit/">≡ <span>操作日志</span></a>{% if user.role == 'super' %}<a class="nav-home" href="/accounts/">⚙ <span>账号管理</span></a>{% endif %}</nav>
+<a class="nav-home" href="/organization/">♧ <span>党组织与网格</span></a><a class="nav-home" href="/audit/">≡ <span>操作日志</span></a>{% if user.role == 'super' %}<a class="nav-home" href="/accounts/">⚙ <span>账号管理</span></a>{% endif %}</nav>
 <div class="sidebar-foot"><strong>{{ user.display_name }}</strong><span>{{ user.get_role_display }}</span><div><a href="/password/">修改密码</a><form action="/logout/" method="post">{% csrf_token %}<button>退出登录</button></form></div></div></aside>
 <div class="main"><header class="topbar"><span>肇兴村 / <strong>{{ title }}</strong></span><span class="topbar-right">{% now 'Y年m月d日' %} <span class="chip">本地服务</span></span></header><main>
-{% if demo_mode %}<div class="demo-banner">演示环境 · 人员、组织映射、证明措辞和建筑位置均为模拟示例，正式使用前请导入村方核实资料。</div>{% endif %}
+
 {% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}
 {% block content %}{% endblock %}</main><footer>肇兴村村务信息化管理平台 <span>统一档案 · 业务联动 · 操作可追溯</span></footer></div></body></html>

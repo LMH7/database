@@ -1,8 +1,9 @@
+-- Complete schema for an EMPTY PostgreSQL 17 database. Use Django migrate for upgrades.
 --
 -- PostgreSQL database dump
 --
 
-\restrict RIoc6ugCev32qU7PAUDgvAUlHMHzmj7tERMS3X2PLQjb4GyLTFm86kEwrnyvgP5
+\restrict 8BaHkkSEigoNimNfFsUIo0x1kDmWKi2YarKUN38zkVgDRZhShbQ9z7J5pzMpteM
 
 -- Dumped from database version 17.12
 -- Dumped by pg_dump version 17.12
@@ -297,8 +298,16 @@ CREATE TABLE public.village_person (
     change_date date NOT NULL,
     change_reason character varying(250) NOT NULL,
     household_id bigint NOT NULL,
-    CONSTRAINT disability_details CHECK ((((health)::text <> '残疾'::text) OR (((disability_type)::text <> ''::text) AND ((disability_level)::text <> ''::text)))),
+    data_review_notes text NOT NULL,
+    CONSTRAINT disability_details CHECK ((((health)::text <> '残疾'::text) OR (((disability_type)::text <> ''::text) AND ((disability_level)::text <> ''::text)) OR (data_review_notes <> ''::text))),
     CONSTRAINT person_birth_matches CHECK (((to_char((birth_date)::timestamp with time zone, 'YYYYMMDD'::text) = "substring"((identity)::text, 7, 8)) AND (birth_date <= CURRENT_DATE))),
+    CONSTRAINT person_choice_disability_level CHECK (((disability_level)::text = ANY ((ARRAY['一级'::character varying, '二级'::character varying, '三级'::character varying, '四级'::character varying, ''::character varying])::text[]))),
+    CONSTRAINT person_choice_disability_type CHECK (((disability_type)::text = ANY ((ARRAY['视力残疾'::character varying, '听力残疾'::character varying, '言语残疾'::character varying, '肢体残疾'::character varying, '智力残疾'::character varying, '精神残疾'::character varying, '多重残疾'::character varying, ''::character varying])::text[]))),
+    CONSTRAINT person_choice_education CHECK (((education)::text = ANY ((ARRAY['未上过学'::character varying, '学前教育'::character varying, '小学'::character varying, '初中'::character varying, '高中'::character varying, '大学专科'::character varying, '大学本科'::character varying, '硕士研究生'::character varying, '博士研究生'::character varying, '其他'::character varying, ''::character varying])::text[]))),
+    CONSTRAINT person_choice_ethnicity CHECK (((ethnicity)::text = ANY ((ARRAY['汉族'::character varying, '蒙古族'::character varying, '回族'::character varying, '藏族'::character varying, '维吾尔族'::character varying, '苗族'::character varying, '彝族'::character varying, '壮族'::character varying, '布依族'::character varying, '朝鲜族'::character varying, '满族'::character varying, '侗族'::character varying, '瑶族'::character varying, '白族'::character varying, '土家族'::character varying, '哈尼族'::character varying, '哈萨克族'::character varying, '傣族'::character varying, '黎族'::character varying, '傈僳族'::character varying, '佤族'::character varying, '畲族'::character varying, '高山族'::character varying, '拉祜族'::character varying, '水族'::character varying, '东乡族'::character varying, '纳西族'::character varying, '景颇族'::character varying, '柯尔克孜族'::character varying, '土族'::character varying, '达斡尔族'::character varying, '仫佬族'::character varying, '羌族'::character varying, '布朗族'::character varying, '撒拉族'::character varying, '毛南族'::character varying, '仡佬族'::character varying, '锡伯族'::character varying, '阿昌族'::character varying, '普米族'::character varying, '塔吉克族'::character varying, '怒族'::character varying, '乌孜别克族'::character varying, '俄罗斯族'::character varying, '鄂温克族'::character varying, '德昂族'::character varying, '保安族'::character varying, '裕固族'::character varying, '京族'::character varying, '塔塔尔族'::character varying, '独龙族'::character varying, '鄂伦春族'::character varying, '赫哲族'::character varying, '门巴族'::character varying, '珞巴族'::character varying, '基诺族'::character varying, '其他'::character varying])::text[]))),
+    CONSTRAINT person_choice_marital CHECK (((marital)::text = ANY ((ARRAY['未婚'::character varying, '已婚'::character varying, '离婚'::character varying, '丧偶'::character varying, '其他'::character varying, ''::character varying])::text[]))),
+    CONSTRAINT person_choice_political CHECK (((political)::text = ANY ((ARRAY['中共党员'::character varying, '中共预备党员'::character varying, '共青团员'::character varying, '民革党员'::character varying, '民盟盟员'::character varying, '民建会员'::character varying, '民进会员'::character varying, '农工党党员'::character varying, '致公党党员'::character varying, '九三学社社员'::character varying, '台盟盟员'::character varying, '无党派人士'::character varying, '群众'::character varying, ''::character varying])::text[]))),
+    CONSTRAINT person_choice_relation CHECK (((relation)::text = ANY ((ARRAY['户主'::character varying, '配偶'::character varying, '子女'::character varying, '父母'::character varying, '岳父母或公婆'::character varying, '祖父母'::character varying, '孙子女或外孙子女'::character varying, '兄弟姐妹'::character varying, '其他'::character varying])::text[]))),
     CONSTRAINT person_identity_checksum CHECK (public.village_valid_identity((identity)::text)),
     CONSTRAINT person_phone_valid CHECK ((((phone)::text = ''::text) OR ((phone)::text ~ '^1[3-9][0-9]{9}$'::text))),
     CONSTRAINT person_valid_sex CHECK (((sex)::text = ANY ((ARRAY['M'::character varying, 'F'::character varying])::text[]))),
@@ -492,66 +501,6 @@ CREATE TABLE public.village_branch (
 
 ALTER TABLE public.village_branch ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
     SEQUENCE NAME public.village_branch_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
--- Name: village_building; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.village_building (
-    id bigint NOT NULL,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    version integer NOT NULL,
-    deleted_at timestamp with time zone,
-    deleted_reason character varying(300) NOT NULL,
-    code character varying(40) NOT NULL,
-    name character varying(80) NOT NULL,
-    x double precision NOT NULL,
-    y double precision NOT NULL,
-    height double precision NOT NULL,
-    verified boolean NOT NULL,
-    CONSTRAINT village_building_version_check CHECK ((version >= 0))
-);
-
-
---
--- Name: village_building_households; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.village_building_households (
-    id bigint NOT NULL,
-    building_id bigint NOT NULL,
-    household_id bigint NOT NULL
-);
-
-
---
--- Name: village_building_households_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.village_building_households ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.village_building_households_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
--- Name: village_building_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.village_building ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
-    SEQUENCE NAME public.village_building_id_seq
     START WITH 1
     INCREMENT BY 1
     NO MINVALUE
@@ -1199,13 +1148,13 @@ CREATE TABLE public.village_partyprofile (
     version integer NOT NULL,
     deleted_at timestamp with time zone,
     deleted_reason character varying(300) NOT NULL,
-    joined date NOT NULL,
+    joined date,
     confirmed date,
     title character varying(30) NOT NULL,
     category character varying(12) NOT NULL,
     work_status character varying(20) NOT NULL,
     skills character varying(250) NOT NULL,
-    branch_id bigint NOT NULL,
+    branch_id bigint,
     person_id bigint NOT NULL,
     CONSTRAINT village_partyprofile_version_check CHECK ((version >= 0))
 );
@@ -2001,38 +1950,6 @@ ALTER TABLE ONLY public.village_branch
 
 
 --
--- Name: village_building village_building_code_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.village_building
-    ADD CONSTRAINT village_building_code_key UNIQUE (code);
-
-
---
--- Name: village_building_households village_building_househo_building_id_household_id_ae80eab1_uniq; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.village_building_households
-    ADD CONSTRAINT village_building_househo_building_id_household_id_ae80eab1_uniq UNIQUE (building_id, household_id);
-
-
---
--- Name: village_building_households village_building_households_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.village_building_households
-    ADD CONSTRAINT village_building_households_pkey PRIMARY KEY (id);
-
-
---
--- Name: village_building village_building_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.village_building
-    ADD CONSTRAINT village_building_pkey PRIMARY KEY (id);
-
-
---
 -- Name: village_business village_business_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2576,6 +2493,13 @@ CREATE INDEX inspection_site_date ON public.village_inspection USING btree (site
 
 
 --
+-- Name: one_active_party_grid; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX one_active_party_grid ON public.village_partyassignment USING btree (profile_id, grid_id) WHERE (deleted_at IS NULL);
+
+
+--
 -- Name: person_house_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2615,27 +2539,6 @@ CREATE INDEX village_audit_actor_id_4a9f257a ON public.village_audit USING btree
 --
 
 CREATE INDEX village_branch_name_1082b1d1_like ON public.village_branch USING btree (name varchar_pattern_ops);
-
-
---
--- Name: village_building_code_1858da31_like; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX village_building_code_1858da31_like ON public.village_building USING btree (code varchar_pattern_ops);
-
-
---
--- Name: village_building_households_building_id_b3bcaf1b; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX village_building_households_building_id_b3bcaf1b ON public.village_building_households USING btree (building_id);
-
-
---
--- Name: village_building_households_household_id_4d5b4f7f; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX village_building_households_household_id_4d5b4f7f ON public.village_building_households USING btree (household_id);
 
 
 --
@@ -3253,22 +3156,6 @@ ALTER TABLE ONLY public.village_audit
 
 
 --
--- Name: village_building_households village_building_hou_building_id_b3bcaf1b_fk_village_b; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.village_building_households
-    ADD CONSTRAINT village_building_hou_building_id_b3bcaf1b_fk_village_b FOREIGN KEY (building_id) REFERENCES public.village_building(id) DEFERRABLE INITIALLY DEFERRED;
-
-
---
--- Name: village_building_households village_building_hou_household_id_4d5b4f7f_fk_village_h; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.village_building_households
-    ADD CONSTRAINT village_building_hou_household_id_4d5b4f7f_fk_village_h FOREIGN KEY (household_id) REFERENCES public.village_household(id) DEFERRABLE INITIALLY DEFERRED;
-
-
---
 -- Name: village_business village_business_handler_id_38343ebc_fk_village_user_id; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3736,27 +3623,26 @@ ALTER TABLE ONLY public.village_welfareverification
 -- PostgreSQL database dump complete
 --
 
-\unrestrict RIoc6ugCev32qU7PAUDgvAUlHMHzmj7tERMS3X2PLQjb4GyLTFm86kEwrnyvgP5
+\unrestrict 8BaHkkSEigoNimNfFsUIo0x1kDmWKi2YarKUN38zkVgDRZhShbQ9z7J5pzMpteM
 
 
--- Match the exported schema to the migration state. Run migrate afterwards for post-migrate initialisation.
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('contenttypes','0001_initial',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('contenttypes','0002_remove_content_type_name',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0001_initial',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0002_alter_permission_name_max_length',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0003_alter_user_email_max_length',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0004_alter_user_username_opts',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0005_alter_user_last_login_null',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0006_require_contenttypes_0002',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0007_alter_validators_add_error_messages',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0008_alter_user_username_max_length',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0009_alter_user_last_name_max_length',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0010_alter_group_name_max_length',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0011_update_proxy_permissions',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('auth','0012_alter_user_first_name_max_length',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('sessions','0001_initial',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('village','0001_initial',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('village','0002_integrity_views',CURRENT_TIMESTAMP);
-INSERT INTO public.django_migrations(app,name,applied) VALUES ('village','0003_alter_insurance_year_alter_pledge_year',CURRENT_TIMESTAMP);
-
-SET search_path TO public;
+SET search_path = public;
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('contenttypes','0001_initial','2026-12-06 16:01:19.673590+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('contenttypes','0002_remove_content_type_name','2026-12-06 16:01:19.687670+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0001_initial','2026-12-06 16:01:19.797116+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0002_alter_permission_name_max_length','2026-12-06 16:01:19.808836+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0003_alter_user_email_max_length','2026-12-06 16:01:19.817101+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0004_alter_user_username_opts','2026-12-06 16:01:19.827149+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0005_alter_user_last_login_null','2026-12-06 16:01:19.842552+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0006_require_contenttypes_0002','2026-12-06 16:01:19.848673+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0007_alter_validators_add_error_messages','2026-12-06 16:01:19.857441+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0008_alter_user_username_max_length','2026-12-06 16:01:19.868257+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0009_alter_user_last_name_max_length','2026-12-06 16:01:19.877609+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0010_alter_group_name_max_length','2026-12-06 16:01:19.893104+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0011_update_proxy_permissions','2026-12-06 16:01:19.902099+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('auth','0012_alter_user_first_name_max_length','2026-12-06 16:01:19.910754+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('sessions','0001_initial','2026-12-06 16:01:19.931990+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('village','0001_initial','2026-12-06 16:01:22.264323+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('village','0002_integrity_views','2026-12-06 16:01:22.364573+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('village','0003_alter_insurance_year_alter_pledge_year','2026-12-06 16:03:45.376832+00:00'::timestamptz);
+INSERT INTO public.django_migrations (app,name,applied) VALUES ('village','0004_archive_choices_and_remove_village_scene','2026-12-07 04:11:12.494282+00:00'::timestamptz);
